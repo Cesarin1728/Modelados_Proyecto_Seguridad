@@ -1,52 +1,25 @@
 [[Secuencia MODULO 1]]
-@startuml
-autonumber
+@startuml Sec_SOS_2_Rastreo
+' Secuencia SOS 2/3: rastreo GPS y atención del operador (pasos 14-20)
+autonumber 14
 skinparam responseMessageBelowArrow true
 skinparam maxMessageSize 150
-
-actor "Usuario / Operador" as User
-participant "App Movil / Web" as Client
+actor "Usuario (App Kotlin)" as App
 participant "API / Node.js" as Backend
-database "PostgreSQL / Supabase" as DB
-participant "Servicio Email / SMS (SES)" as EmailSms
+participant "WebSocket Server" as WS
+database "PostgreSQL / PostGIS" as DB
+actor "Operador (Panel Angular)" as Panel
 
-== 1. Autenticación de Primer Factor (Credenciales) ==
-User -> Client: Ingresa email y contrasena
-Client -> Backend: POST /api/auth/login (email, password)
-activate Backend
-Backend -> DB: Consultar usuario por email
-DB --> Backend: Retorna datos de usuario y hash de contrasena
-Backend -> Backend: Validar hash de contrasena (Bcrypt)
-
-alt Credenciales Invalidas
-  Backend --> Client: 401 Unauthorized (Credenciales incorrectas)
-  Client --> User: Mostrar mensaje de error
-else Credenciales Validas
-  Backend -> Backend: Generar codigo OTP de 6 digitos (Expiracion 5 min)
-  Backend -> DB: Guardar OTP temporal y timestamp
-  Backend -> EmailSms: Enviar codigo OTP al correo o telefono
-  EmailSms --> User: Recibe mensaje con codigo 2FA
-  Backend --> Client: 200 OK (Requiere 2FA, token temporal)
+== 2. Rastreo GPS y Audio/Video P2P ==
+loop Cada 30 segundos durante SOS Activo
+  App -> WS: Stream Coordenadas GPS (lat, lng, nivelBateria)
+  WS -> Panel: Actualizar marcador en Mapa en tiempo real
 end
+Panel -> Backend: PUT /api/sos/id/atender (Operador acepta y bloquea la alerta)
+activate Backend
+Backend -> DB: Actualizar AlertaSOS (Estado: EN_ATENCION, idOperador)
+Backend -> WS: Broadcast ALERTA_TOMADA
 deactivate Backend
-
-== 2. Verificación de Segundo Factor (2FA) ==
-User -> Client: Ingresa codigo OTP de 6 digitos
-Client -> Backend: POST /api/auth/verify-2fa (idUsuario, codigoOTP)
-activate Backend
-Backend -> DB: Consultar OTP activo del usuario
-DB --> Backend: Retorna OTP y fecha de expiracion
-
-alt Codigo Incorrecto o Expirado
-  Backend --> Client: 400 Bad Request (Codigo invalido o expirado)
-  Client --> User: Mostrar error y opcion de reintentar
-else Codigo Valido
-  Backend -> Backend: Generar JWT (Access Token y Refresh Token)
-  Backend -> DB: Registrar inicio de sesion exitoso
-  Backend --> Client: 200 OK (Tokens JWT y Datos del Rol)
-  deactivate Backend
-  Client -> Client: Almacenar Token de forma segura
-  Client --> User: Redirigir a Pantalla Principal / Dashboard
-end
-
+App -> Panel: Iniciar canal P2P WebRTC (Audio / Video en vivo)
+Panel -> App: Confirmar conexion WebRTC
 @enduml

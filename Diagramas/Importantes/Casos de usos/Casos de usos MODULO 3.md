@@ -1,4 +1,4 @@
-[[Casos de usos MODULO 2]]]
+[[Casos de usos MODULO 2]]
 @startuml
 left to right direction
 skinparam packageStyle rectangle

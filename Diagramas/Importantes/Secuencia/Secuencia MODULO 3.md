@@ -1,40 +1,20 @@
 [[Secuencia MODULO 2]]
-@startuml
-autonumber
+@startuml Sec_SOS_3_Escalacion
+' Secuencia SOS 3/3: reglas de escalación por tiempo (pasos 21-23)
+autonumber 21
 skinparam responseMessageBelowArrow true
 skinparam maxMessageSize 150
-
-actor "Usuario (App Kotlin)" as User
 participant "API / Node.js" as Backend
-database "PostgreSQL / Supabase" as DB
-participant "Cron Worker (Node)" as Cron
-participant "Servicio Push (FCM)" as FCM
+participant "WebSocket Server" as WS
+database "PostgreSQL / PostGIS" as DB
+actor "Contactos / 911" as RedAuxilio
 
-== 1. Registro de Salida Planeada ==
-User -> Backend: POST /api/salida-planeada (destino, horaInicio, horaRegreso)
-activate Backend
-Backend -> DB: Guardar SalidaPlaneada (Estado: PROGRAMADA)
-Backend --> User: 201 Created (idSalida)
-deactivate Backend
-
-== 2. Notificacion Preventiva (10 min antes) ==
-Cron -> DB: Consultar salidas proximas a vencer (10 min antes)
-DB --> Cron: Retorna lista de salidas activas
-Cron -> FCM: Enviar notificacion push de recordatorio
-FCM -> User: Recordatorio: Confirma tu llegada segura antes de vencer el plazo
-
-== 3. Confirmacion de Llegada o Inactividad ==
-alt Usuario Confirma Llegada Segura
-  User -> Backend: PUT /api/salida-planeada/id/confirmar (PIN / Biometria)
-  activate Backend
-  Backend -> DB: Actualizar SalidaPlaneada (Estado: COMPLETADA)
-  Backend --> User: 200 OK (Llegada registrada)
-  deactivate Backend
-else Plazo Vencido sin Confirmacion (Inactividad)
-  Cron -> DB: Detectar salida vencida no confirmada
-  Cron -> Backend: Detonar Alerta de Inactividad Automatizadamente
-  Backend -> DB: Registrar AlertaSOS por Inactividad
-  Backend -> FCM: Notificar a Grupo Familiar y Operador
+== 3. Reglas de Escalacion por Tiempo ==
+note over Backend: Alerta sin operador asignado
+alt Alerta NO atendida en 5 minutos
+  Backend -> WS: Incrementar Prioridad (+1) y reemitir
+else Alerta NO atendida en 15 minutos
+  Backend -> RedAuxilio: Disparar llamada/enlace automatico a servicios 911
+  Backend -> DB: Actualizar Estado: ESCALADA_911
 end
-
 @enduml
